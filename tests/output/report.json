@@ -1,0 +1,385 @@
+{
+  "date": "2026-12-23T15:18:16.589Z",
+  "passed": 63,
+  "failed": 0,
+  "results": [
+    {
+      "group": "1. Load, assets & zero-network contract",
+      "name": "Page script initialises without errors",
+      "ok": true,
+      "detail": "clean"
+    },
+    {
+      "group": "1. Load, assets & zero-network contract",
+      "name": "Inspection hook window.fairwave is available",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "group": "1. Load, assets & zero-network contract",
+      "name": "Self-hosted fonts loaded (Syncopate, Jost, Plex Mono)",
+      "ok": true,
+      "detail": "[true,true,true]"
+    },
+    {
+      "group": "1. Load, assets & zero-network contract",
+      "name": "No external network requests",
+      "ok": true,
+      "detail": "0 external"
+    },
+    {
+      "group": "1. Load, assets & zero-network contract",
+      "name": "No failed (4xx/5xx) requests",
+      "ok": true,
+      "detail": "none"
+    },
+    {
+      "group": "1. Load, assets & zero-network contract",
+      "name": "Screenshot: default patch",
+      "ok": true,
+      "detail": "tests\\output\\01-default-patch.png"
+    },
+    {
+      "group": "2. Default patch — state & 128-byte buffers",
+      "name": "Buffers are Int8Array(128)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "group": "2. Default patch — state & 128-byte buffers",
+      "name": "Opens on Page 6, editing Slot A, morph 0%",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "group": "2. Default patch — state & 128-byte buffers",
+      "name": "DAC low-pass filter enabled, cutoff within 4–8 kHz",
+      "ok": true,
+      "detail": "5607 Hz (UI: 5.6 kHz), Q 0.7"
+    },
+    {
+      "group": "2. Default patch — state & 128-byte buffers",
+      "name": "Default ADSR = 12 ms / 240 ms / 68% / 320 ms",
+      "ok": true,
+      "detail": "{\"attack\":0.012,\"decay\":0.24,\"sustain\":0.68,\"release\":0.32}"
+    },
+    {
+      "group": "2. Default patch — state & 128-byte buffers",
+      "name": "12-TET tuning: A4=440, C4=261.63, C3=130.81",
+      "ok": true,
+      "detail": "440 / 261.6256 / 130.8128"
+    },
+    {
+      "group": "2. Default patch — state & 128-byte buffers",
+      "name": "Slot A values are signed 8-bit integers",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "group": "2. Default patch — state & 128-byte buffers",
+      "name": "Slot A (Choir) is normalised to full 8-bit scale",
+      "ok": true,
+      "detail": "peak 127"
+    },
+    {
+      "group": "2. Default patch — state & 128-byte buffers",
+      "name": "Slot A has negligible DC offset",
+      "ok": true,
+      "detail": "mean 0.000"
+    },
+    {
+      "group": "2. Default patch — state & 128-byte buffers",
+      "name": "Slot A spectrum matches the Choir formant recipe (all 32 harmonics)",
+      "ok": true,
+      "detail": "max error 0.0020"
+    },
+    {
+      "group": "2. Default patch — state & 128-byte buffers",
+      "name": "Slot B spectrum matches the Brass recipe",
+      "ok": true,
+      "detail": "max error 0.0019"
+    },
+    {
+      "group": "2. Default patch — state & 128-byte buffers",
+      "name": "Morphed (playback) buffer equals Slot A at morph 0%",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "group": "3. Default patch — rendered audio (real AudioWorklet, offline)",
+      "name": "Default patch produces sound without clipping",
+      "ok": true,
+      "detail": "peak 0.336"
+    },
+    {
+      "group": "3. Default patch — rendered audio (real AudioWorklet, offline)",
+      "name": "A4 plays at 440 Hz (autocorrelation pitch)",
+      "ok": true,
+      "detail": "439.98 Hz, clarity 0.999"
+    },
+    {
+      "group": "3. Default patch — rendered audio (real AudioWorklet, offline)",
+      "name": "Attack reaches 90% within ~12 ms (+ filter settle)",
+      "ok": true,
+      "detail": "11.5 ms"
+    },
+    {
+      "group": "3. Default patch — rendered audio (real AudioWorklet, offline)",
+      "name": "Decay settles at 68% sustain",
+      "ok": true,
+      "detail": "ratio 0.670"
+    },
+    {
+      "group": "3. Default patch — rendered audio (real AudioWorklet, offline)",
+      "name": "Release fades out after note-off (linear, 320 ms from full)",
+      "ok": true,
+      "detail": "214 ms from 68% sustain"
+    },
+    {
+      "group": "3. Default patch — rendered audio (real AudioWorklet, offline)",
+      "name": "Voice is silent after release",
+      "ok": true,
+      "detail": "tail RMS 0.00e+0"
+    },
+    {
+      "group": "4. Zero-order-hold engine (Fairlight stair-step, no interpolation)",
+      "name": "phaseInc = freq*128/sr: at 375 Hz each output sample is exactly table[n & 127]",
+      "ok": true,
+      "detail": "1024/1024 samples bit-exact"
+    },
+    {
+      "group": "4. Zero-order-hold engine (Fairlight stair-step, no interpolation)",
+      "name": "At 187.5 Hz (phaseInc 0.5) every byte is held for exactly 2 samples",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "group": "4. Zero-order-hold engine (Fairlight stair-step, no interpolation)",
+      "name": "At 440 Hz (fractional phaseInc) every sample is a raw table byte — no lerp/cubic",
+      "ok": true,
+      "detail": "4800 samples checked"
+    },
+    {
+      "group": "4. Zero-order-hold engine (Fairlight stair-step, no interpolation)",
+      "name": "DAC low-pass removes >90% of energy above 10 kHz (aliasing crunch tamed)",
+      "ok": true,
+      "detail": "raw 0.182% → filtered 0.0033%"
+    },
+    {
+      "group": "5. Page 6 waveform drawing (real mouse input)",
+      "name": "AudioContext + AudioWorklet start from Blob URL",
+      "ok": true,
+      "detail": "state: running, 48000 Hz"
+    },
+    {
+      "group": "5. Page 6 waveform drawing (real mouse input)",
+      "name": "CLEAR zeroes the active 128-byte buffer",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "group": "5. Page 6 waveform drawing (real mouse input)",
+      "name": "CLEAR posts the zeroed buffer to the worklet",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "group": "5. Page 6 waveform drawing (real mouse input)",
+      "name": "Drawn square: bytes 0–63 = +127, 64–127 = −128 (incl. gap filling)",
+      "ok": true,
+      "detail": "128/128 bytes match"
+    },
+    {
+      "group": "5. Page 6 waveform drawing (real mouse input)",
+      "name": "Cursor readout tracks the pen",
+      "ok": true,
+      "detail": "BYTE 127 · VAL -128"
+    },
+    {
+      "group": "5. Page 6 waveform drawing (real mouse input)",
+      "name": "Live update: worklet received the drawn buffer via port.postMessage",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "group": "5. Page 6 waveform drawing (real mouse input)",
+      "name": "Canvas redraws the amber stair trace where it was drawn",
+      "ok": true,
+      "detail": "top band amber px: left 370, right 0"
+    },
+    {
+      "group": "5. Page 6 waveform drawing (real mouse input)",
+      "name": "Screenshot: drawn square",
+      "ok": true,
+      "detail": "tests\\output\\02-drawn-square.png"
+    },
+    {
+      "group": "5. Page 6 waveform drawing (real mouse input)",
+      "name": "What you draw is what you hear: rendered audio reproduces the drawn bytes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "group": "5. Page 6 waveform drawing (real mouse input)",
+      "name": "Drawn square plays at the keyed pitch (A4)",
+      "ok": true,
+      "detail": "440.03 Hz"
+    },
+    {
+      "group": "5. Page 6 waveform drawing (real mouse input)",
+      "name": "Page 4 DFT of drawn square: odd harmonics ≈ 1/n, even ≈ 0",
+      "ok": true,
+      "detail": "H1 1.00 H2 0.000 H3 0.334 H4 0.000 H5 0.200"
+    },
+    {
+      "group": "5. Page 6 waveform drawing (real mouse input)",
+      "name": "Diagonal stroke draws a monotonic ramp (sawtooth)",
+      "ok": true,
+      "detail": "corr 0.99999, ends -128 → 127"
+    },
+    {
+      "group": "5. Page 6 waveform drawing (real mouse input)",
+      "name": "Click at byte 32, level +64 writes ≈ +64 into byte 32",
+      "ok": true,
+      "detail": "64 (BYTE 032 · VAL +64)"
+    },
+    {
+      "group": "5. Page 6 waveform drawing (real mouse input)",
+      "name": "Click at byte 100, level −96 writes ≈ −96 into byte 100",
+      "ok": true,
+      "detail": "-96"
+    },
+    {
+      "group": "5. Page 6 waveform drawing (real mouse input)",
+      "name": "Freehand traced sine is captured (corr > 0.995, H1 dominant)",
+      "ok": true,
+      "detail": "corr 0.99994, max overtone 0.004"
+    },
+    {
+      "group": "5. Page 6 waveform drawing (real mouse input)",
+      "name": "Screenshot: traced sine",
+      "ok": true,
+      "detail": "tests\\output\\03-drawn-sine.png"
+    },
+    {
+      "group": "6. Tools, A/B slots & morph",
+      "name": "INVERT flips polarity of every byte",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "group": "6. Tools, A/B slots & morph",
+      "name": "SMOOTH applies a circular [1 2 1]/4 kernel",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "group": "6. Tools, A/B slots & morph",
+      "name": "EDIT B selects Slot B and snaps morph to 100% so edits are heard",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "group": "6. Tools, A/B slots & morph",
+      "name": "Morph 50% = per-byte quantised blend of A (square) and B (saw)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "group": "6. Tools, A/B slots & morph",
+      "name": "Morph updates are streamed to the worklet",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "group": "7. Page 4 — 32-harmonic additive bar editor",
+      "name": "Raising H1 to 100% writes a pure 8-bit sine into the buffer",
+      "ok": true,
+      "detail": "byte 32 = 127"
+    },
+    {
+      "group": "7. Page 4 — 32-harmonic additive bar editor",
+      "name": "Adding H3 at 50% gives H3/H1 ≈ 0.5 in the quantised buffer",
+      "ok": true,
+      "detail": "H3/H1 0.500"
+    },
+    {
+      "group": "7. Page 4 — 32-harmonic additive bar editor",
+      "name": "Page 4 edits stream to the worklet",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "group": "7. Page 4 — 32-harmonic additive bar editor",
+      "name": "Screenshot: Page 4 harmonics",
+      "ok": true,
+      "detail": "tests\\output\\04-page4-harmonics.png"
+    },
+    {
+      "group": "8. Keyboard, QWERTY & live output",
+      "name": "QWERTY \"A\" triggers C3 (MIDI 48, 130.81 Hz)",
+      "ok": true,
+      "detail": "notes [48], VOICES: 1 / 8"
+    },
+    {
+      "group": "8. Keyboard, QWERTY & live output",
+      "name": "On-screen key lights up for QWERTY input",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "group": "8. Keyboard, QWERTY & live output",
+      "name": "Key up releases the voice",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "group": "8. Keyboard, QWERTY & live output",
+      "name": "Clicking on-screen E3 key plays MIDI 52",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "group": "8. Keyboard, QWERTY & live output",
+      "name": "Releasing the mouse stops the note",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "group": "8. Keyboard, QWERTY & live output",
+      "name": "\"X\" shifts octave up",
+      "ok": true,
+      "detail": "C4 – C6"
+    },
+    {
+      "group": "8. Keyboard, QWERTY & live output",
+      "name": "HOLD TONE: live graph outputs audio through analyser",
+      "ok": true,
+      "detail": "RMS 0.0485, VOICES: 1 / 8"
+    },
+    {
+      "group": "8. Keyboard, QWERTY & live output",
+      "name": "Screenshot: Hold Tone active",
+      "ok": true,
+      "detail": "tests\\output\\05-hold-tone.png"
+    },
+    {
+      "group": "9. Runtime health",
+      "name": "No console errors or uncaught exceptions",
+      "ok": true,
+      "detail": "clean"
+    },
+    {
+      "group": "9. Runtime health",
+      "name": "Still zero external requests after full session",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "group": "9. Runtime health",
+      "name": "Screenshot: Smoked Acrylic dark mode",
+      "ok": true,
+      "detail": "tests\\output\\06-dark-mode.png"
+    }
+  ]
+}

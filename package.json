@@ -1,0 +1,9 @@
+{
+  "name": "fairwave",
+  "private": true,
+  "type": "module",
+  "description": "Zero-dependency Fairlight CMI-inspired 8-bit waveform synthesizer",
+  "scripts": {
+    "test": "node tests/fairwave.test.mjs"
+  }
+}

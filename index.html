@@ -1,0 +1,2688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FAIRWAVE — 8-Bit Waveform Synthesizer</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='31' fill='%23A9ADB1'/%3E%3Ccircle cx='32' cy='32' r='24' fill='%23E8EAEC'/%3E%3Ccircle cx='27' cy='30' r='19' fill='%23E0771C'/%3E%3Ccircle cx='27' cy='30' r='9' fill='%23F3EFE6'/%3E%3Cline x1='27' y1='30' x2='23' y2='24' stroke='%23141312' stroke-width='2' stroke-linecap='round'/%3E%3Cline x1='27' y1='30' x2='34' y2='28' stroke='%231F3FA8' stroke-width='1.5' stroke-linecap='round'/%3E%3Ccircle cx='27' cy='30' r='2' fill='%23141312'/%3E%3C/svg%3E">
+<style>
+  @font-face { font-family: "Syncopate"; src: url("fonts/Syncopate-Bold.ttf") format("truetype"); font-weight: 700; font-display: swap; }
+  @font-face { font-family: "Syncopate"; src: url("fonts/Syncopate-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+  @font-face { font-family: "Jost"; src: url("fonts/Jost.ttf") format("truetype"); font-weight: 100 900; font-display: swap; }
+  @font-face { font-family: "Plex Mono"; src: url("fonts/IBMPlexMono-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+  @font-face { font-family: "Plex Mono"; src: url("fonts/IBMPlexMono-Medium.ttf") format("truetype"); font-weight: 500; font-display: swap; }
+
+  :root {
+    --vinyl: #F3EFE6;
+    --cream: #E7E0D2;
+    --ink: #141312;
+    --lucite: #3B3632;
+    --steel: #A9ADB1;
+    --steel-lt: #D4D6D8;
+    --amber: #E0771C;
+    --amber-dk: #C9650F;
+    --oxblood: #6E1A1F;
+    --olive: #5E6233;
+    --cobalt: #1F3FA8;
+
+    /* Dedicated dark instrument stage tokens so oscilloscopes & black keys stay authentic in dark mode */
+    --stage: #141312;
+    --stage-sub: #1E1C1A;
+    --stage-ink: #F3EFE6;
+    --stage-muted: #CFC8BB;
+    --on-amber: #141312;
+    --key-white: #F3EFE6;
+    --key-white-edge: #D7CFC0;
+    --key-black: #141312;
+    --key-black-edge: #3B3632;
+
+    --display: "Syncopate", "Eurostile", "Arial Black", sans-serif;
+    --body: "Jost", "Futura", "Century Gothic", sans-serif;
+    --mono: "Plex Mono", ui-monospace, monospace;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --vinyl: #171514;
+      --cream: #24201D;
+      --ink: #EDE7DB;
+      --lucite: #C9C1B4;
+      --amber: #F08A2C;
+      --amber-dk: #D9761A;
+      --oxblood: #D9646B;
+
+      --stage: #0F0E0D;
+      --stage-sub: #1B1816;
+      --stage-ink: #EDE7DB;
+      --stage-muted: #C9C1B4;
+      --on-amber: #141312;
+      --key-white: #E7E0D2;
+      --key-white-edge: #534C46;
+      --key-black: #141312;
+      --key-black-edge: #3B3632;
+    }
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    color-scheme: light dark;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background: var(--vinyl);
+    color: var(--ink);
+    font: 400 16px/1.55 var(--body);
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+  }
+
+  /* Focus ring strictly Cardin Cobalt, 3px, 3px offset */
+  :where(a, button, input, select, [tabindex]):focus-visible {
+    outline: 3px solid var(--cobalt);
+    outline-offset: 3px;
+  }
+
+  .visually-hidden:where(:not(:focus-within, :active)) {
+    position: absolute !important;
+    clip-path: inset(50%) !important;
+    overflow: hidden !important;
+    width: 1px !important;
+    height: 1px !important;
+    margin: -1px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    white-space: nowrap !important;
+  }
+
+  .shell {
+    width: 100%;
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 0 36px;
+    position: relative;
+    flex: 1;
+  }
+
+  /* Asymmetric Cosmocorps zipper rule at 62% */
+  .zipper {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 62%;
+    width: 10px;
+    pointer-events: none;
+    background: repeating-linear-gradient(180deg, var(--steel) 0 3px, transparent 3px 9px);
+    opacity: .5;
+    z-index: 0;
+  }
+
+  /* Header / Nav */
+  header.topbar {
+    position: relative;
+    z-index: 2;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 24px;
+    padding: 20px 0 18px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  /* Mini Espace Dial emblem with working local-time hands */
+  .dial {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: radial-gradient(circle at 50% 50%, #E8EAEC 0 56%, #B9BDC1 57% 60%, #E8EAEC 61% 67%, #9FA3A7 68% 100%);
+    position: relative;
+    box-shadow: 0 10px 22px -12px rgba(20, 19, 18, 0.45), inset 0 -2px 6px rgba(0, 0, 0, 0.12);
+  }
+  .dial .acrylic {
+    position: absolute;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    left: 6px;
+    top: 8px;
+    background: radial-gradient(circle at 35% 30%, #F7A45A, #E0771C 58%, #B3540E);
+    opacity: .95;
+  }
+  .dial .face {
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    left: 15px;
+    top: 17px;
+    background: #F3EFE6;
+  }
+  .dial .hand {
+    position: absolute;
+    left: 50%;
+    bottom: 50%;
+    transform-origin: bottom center;
+    border-radius: 2px;
+  }
+  .dial .hand.hour {
+    width: 2px;
+    height: 5.5px;
+    background: #141312;
+  }
+  .dial .hand.min {
+    width: 1.5px;
+    height: 7.5px;
+    background: #1F3FA8;
+  }
+  .dial .cap {
+    position: absolute;
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: #141312;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+  }
+
+  .title-block h1 {
+    margin: 0;
+    font: 700 clamp(20px, 2.5vw, 28px)/1 var(--display);
+    letter-spacing: .12em;
+    text-transform: uppercase;
+  }
+  .title-block h1 span {
+    color: var(--oxblood);
+  }
+  .title-block .kicker {
+    margin: 4px 0 0;
+    font: 500 10.5px/1.2 var(--mono);
+    letter-spacing: .18em;
+    text-transform: uppercase;
+    color: var(--lucite);
+  }
+
+  /* Page mode nav with Espace Pendulum active indicator */
+  .mode-nav {
+    justify-self: center;
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    padding-bottom: 14px;
+  }
+
+  .mode-tab {
+    background: none;
+    border: 0;
+    padding: 6px 4px;
+    cursor: pointer;
+    font: 500 12px/1 var(--mono);
+    letter-spacing: .15em;
+    text-transform: uppercase;
+    color: var(--lucite);
+    position: relative;
+    transition: color 160ms ease-out;
+  }
+  .mode-tab:hover {
+    color: var(--ink);
+  }
+  .mode-tab[aria-selected="true"] {
+    color: var(--ink);
+  }
+  .mode-tab[aria-selected="true"]::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 24px;
+    width: 2px;
+    height: 14px;
+    background: var(--ink);
+    transform: translateX(-50%);
+  }
+  .mode-tab[aria-selected="true"]::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 38px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--amber);
+    transform: translateX(-50%);
+  }
+
+  .status-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  /* Uniform Espace Badges, Chips, Buttons */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font: 500 10px/1 var(--mono);
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--ink);
+    color: var(--vinyl);
+    white-space: nowrap;
+  }
+  .badge.live {
+    background: var(--amber);
+    color: var(--on-amber);
+  }
+  .badge.tool {
+    background: var(--olive);
+    color: #F3EFE6;
+  }
+  .badge.oxblood {
+    background: var(--oxblood);
+    color: #F3EFE6;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font: 500 10.5px/1 var(--mono);
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    padding: 7px 13px;
+    border-radius: 999px;
+    background: var(--cream);
+    color: var(--ink);
+    border: 0;
+  }
+  .chip .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--steel);
+    flex-shrink: 0;
+    transition: background-color 120ms ease-out;
+  }
+  .chip.connected .dot {
+    background: var(--olive);
+  }
+  .chip.pulse .dot {
+    background: var(--amber);
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-block-size: 32px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 1.5px solid var(--ink);
+    background: transparent;
+    color: var(--ink);
+    font: 500 11px/1 var(--mono);
+    letter-spacing: .11em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background-color 140ms ease-out, border-color 140ms ease-out, color 140ms ease-out;
+  }
+  .btn:hover {
+    background: var(--cream);
+  }
+  .btn.primary {
+    background: var(--amber);
+    border-color: var(--amber);
+    color: var(--on-amber);
+  }
+  .btn.primary:hover {
+    background: var(--amber-dk);
+    border-color: var(--amber-dk);
+  }
+  .btn.active {
+    background: var(--amber);
+    border-color: var(--amber);
+    color: var(--on-amber);
+  }
+  .btn.compact {
+    min-block-size: 28px;
+    padding: 5px 11px;
+    font-size: 10px;
+  }
+
+  /* Disc-mail divider (Rabanne ring-linked steel discs) */
+  .discmail {
+    height: 26px;
+    margin: 4px 0 22px;
+    position: relative;
+    z-index: 1;
+    background:
+      radial-gradient(circle at 13px 13px, var(--steel-lt) 0 8.5px, var(--steel) 9px 10px, transparent 10.5px) 0 0 / 26px 26px,
+      radial-gradient(circle at 13px 13px, transparent 0 2px, var(--lucite) 2.5px 3.5px, transparent 4px) 13px 0 / 26px 26px;
+  }
+
+  main {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    padding-bottom: 24px;
+  }
+
+  /* Feature Stage Console (Space Black capsule-edged main editor + Porthole scope) */
+  .stage-card {
+    background: var(--stage);
+    color: var(--stage-ink);
+    border-radius: 42px 28px 28px 42px;
+    padding: 22px 26px 22px 26px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 216px;
+    gap: 24px;
+    align-items: center;
+  }
+
+  .stage-main {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .stage-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .stage-title-group {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .stage-head h2 {
+    margin: 0;
+    font: 700 13px/1 var(--display);
+    letter-spacing: .24em;
+    text-transform: uppercase;
+    color: var(--stage-ink);
+  }
+
+  .readout {
+    font: 500 11px/1 var(--mono);
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--steel);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .stage-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .stage-card .btn {
+    border-color: var(--steel);
+    color: var(--stage-ink);
+  }
+  .stage-card .btn:hover {
+    background: var(--stage-sub);
+  }
+  .stage-card .btn.primary,
+  .stage-card .btn.active {
+    background: var(--amber);
+    border-color: var(--amber);
+    color: var(--on-amber);
+  }
+  .stage-card .btn.primary:hover,
+  .stage-card .btn.active:hover {
+    background: var(--amber-dk);
+    border-color: var(--amber-dk);
+  }
+
+  .canvas-frame {
+    position: relative;
+    background: var(--stage-sub);
+    border-radius: 18px;
+    border: 1.5px solid #3B3632;
+    overflow: hidden;
+    height: 224px;
+    cursor: crosshair;
+    touch-action: none;
+  }
+
+  .canvas-frame canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: crosshair;
+    touch-action: none;
+  }
+
+  .preset-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .preset-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .preset-label {
+    font: 500 10px/1 var(--mono);
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    color: var(--steel);
+    margin-right: 4px;
+  }
+
+  /* Porthole live DAC monitor on right side of stage */
+  .stage-porthole {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .port {
+    width: 188px;
+    height: 188px;
+    border-radius: 50%;
+    overflow: hidden;
+    position: relative;
+    background: radial-gradient(circle at 40% 35%, #262320, #0D0C0B);
+    box-shadow: 0 0 0 9px #3B3632, 0 0 0 11px var(--steel);
+  }
+
+  .port canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .port-caption {
+    text-align: center;
+    font: 500 10px/1.4 var(--mono);
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--stage-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Three-Column Cosmocorps Cream Control Modules with Op-Art Corner Cutout */
+  .controls-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  .card {
+    background: var(--cream);
+    border-radius: 28px;
+    padding: 20px 22px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    -webkit-mask: radial-gradient(circle at calc(100% - 34px) 34px, transparent 13px, #000 13.5px);
+    mask: radial-gradient(circle at calc(100% - 34px) 34px, transparent 13px, #000 13.5px);
+    transition: transform 160ms ease-out;
+  }
+
+  .card:hover {
+    transform: translateY(-2px);
+    -webkit-mask: radial-gradient(circle at calc(100% - 32px) 36px, transparent 13px, #000 13.5px);
+    mask: radial-gradient(circle at calc(100% - 32px) 36px, transparent 13px, #000 13.5px);
+  }
+
+  .card-head {
+    padding-right: 40px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .card-head .meta-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .card h3 {
+    margin: 0;
+    font: 500 20px/1.15 var(--body);
+    letter-spacing: .01em;
+    color: var(--ink);
+  }
+
+  /* Native Range Sliders styled per Modern Web Guidance + Espace tokens */
+  .param {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .param-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .param label {
+    font: 500 10.5px/1.2 var(--mono);
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--lucite);
+    cursor: pointer;
+  }
+
+  .param output {
+    font: 500 11px/1.2 var(--mono);
+    letter-spacing: .08em;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+
+  input[type="range"] {
+    --slider-track-size: 6px;
+    --slider-thumb-size: 18px;
+    --slider-track-radius: 999px;
+    --slider-thumb-radius: 50%;
+    --slider-track-color: var(--steel);
+    --slider-fill-color: var(--amber);
+    --slider-thumb-color: var(--ink);
+    --slider-direction: to right;
+    --attr-min: 0;
+    --attr-max: 100;
+    --control-value: 50;
+    --slider-progress: calc(
+      (var(--control-value) - var(--attr-min)) /
+      (var(--attr-max) - var(--attr-min)) * 100%
+    );
+
+    appearance: none;
+    -webkit-appearance: none;
+    inline-size: 100%;
+    block-size: 28px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  input[type="range"]::-webkit-slider-runnable-track {
+    block-size: var(--slider-track-size);
+    border: 0;
+    border-radius: var(--slider-track-radius);
+    background: linear-gradient(
+      var(--slider-direction),
+      var(--slider-fill-color) var(--slider-progress),
+      var(--slider-track-color) var(--slider-progress)
+    );
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    inline-size: var(--slider-thumb-size);
+    block-size: var(--slider-thumb-size);
+    margin-block-start: calc((var(--slider-track-size) - var(--slider-thumb-size)) / 2);
+    border: 2.5px solid var(--vinyl);
+    border-radius: var(--slider-thumb-radius);
+    background: var(--slider-thumb-color);
+  }
+
+  input[type="range"]::-moz-range-track {
+    block-size: var(--slider-track-size);
+    border: 0;
+    border-radius: var(--slider-track-radius);
+    background: var(--slider-track-color);
+  }
+
+  input[type="range"]::-moz-range-progress {
+    block-size: var(--slider-track-size);
+    border-radius: var(--slider-track-radius);
+    background: var(--slider-fill-color);
+  }
+
+  input[type="range"]::-moz-range-thumb {
+    inline-size: var(--slider-thumb-size);
+    block-size: var(--slider-thumb-size);
+    border: 2.5px solid var(--vinyl);
+    border-radius: var(--slider-thumb-radius);
+    background: var(--slider-thumb-color);
+  }
+
+  .adsr-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 14px;
+  }
+
+  /* Native switch control with progressive capsule styling */
+  .switch-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 4px 0;
+  }
+
+  .switch-row label {
+    font: 500 11px/1.2 var(--mono);
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--ink);
+    cursor: pointer;
+  }
+
+  input[type="checkbox"].espace-switch {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 44px;
+    height: 24px;
+    border-radius: 999px;
+    background: var(--steel);
+    position: relative;
+    margin: 0;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 160ms ease-out;
+  }
+
+  input[type="checkbox"].espace-switch::before {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--vinyl);
+    transition: transform 160ms ease-out;
+  }
+
+  input[type="checkbox"].espace-switch:checked {
+    background: var(--amber);
+  }
+
+  input[type="checkbox"].espace-switch:checked::before {
+    transform: translateX(20px);
+    background: var(--on-amber);
+  }
+
+  .slot-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .midi-select {
+    width: 100%;
+    min-block-size: 32px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1.5px solid var(--steel);
+    background: var(--vinyl);
+    color: var(--ink);
+    font: 500 10.5px/1.2 var(--mono);
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+
+  /* On-Screen Musical Keyboard Card */
+  .keyboard-card {
+    background: var(--cream);
+    border-radius: 28px;
+    padding: 18px 22px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .kbd-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .kbd-title {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .kbd-head h2 {
+    margin: 0;
+    font: 700 12px/1 var(--display);
+    letter-spacing: .26em;
+    text-transform: uppercase;
+  }
+
+  .kbd-hint {
+    font: 400 11px/1.2 var(--mono);
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--lucite);
+  }
+
+  .kbd-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .octave-display {
+    font: 500 11px/1 var(--mono);
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    padding: 0 6px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .piano-wrap {
+    position: relative;
+    height: 132px;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+    border-radius: 16px;
+    overflow: hidden;
+    background: var(--stage);
+    padding: 4px;
+  }
+
+  .white-keys {
+    display: grid;
+    grid-template-columns: repeat(15, 1fr);
+    gap: 3px;
+    height: 100%;
+    position: relative;
+  }
+
+  .key {
+    position: relative;
+    border: 0;
+    padding: 0 0 10px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 2px;
+    font: 500 10px/1 var(--mono);
+    letter-spacing: .06em;
+    transition: background-color 60ms ease-out;
+  }
+
+  .key.white {
+    background: var(--key-white);
+    color: #3B3632;
+    border-radius: 4px 4px 12px 12px;
+    height: 100%;
+  }
+
+  .key.white:hover {
+    background: #EBE4D6;
+  }
+
+  .key.white.pressed {
+    background: var(--amber);
+    color: var(--on-amber);
+  }
+
+  .key.black {
+    position: absolute;
+    top: 4px;
+    height: 60%;
+    width: calc((100% - 8px) / 15 * 0.62);
+    background: var(--key-black);
+    color: #D4D6D8;
+    border-radius: 2px 2px 10px 10px;
+    border: 1.5px solid var(--key-black-edge);
+    border-top: 0;
+    z-index: 3;
+    padding-bottom: 8px;
+  }
+
+  .key.black:hover {
+    background: #2C2926;
+  }
+
+  .key.black.pressed {
+    background: var(--amber);
+    border-color: var(--amber-dk);
+    color: var(--on-amber);
+  }
+
+  .key .note-name {
+    font-size: 9px;
+    opacity: .75;
+  }
+  .key .qwerty-cap {
+    font-size: 10.5px;
+    font-weight: 500;
+  }
+
+  /* Footer */
+  footer {
+    background: var(--stage);
+    color: var(--steel-lt);
+    font: 400 11px/1.5 var(--mono);
+    letter-spacing: .08em;
+    margin-top: auto;
+  }
+
+  footer .discmail {
+    margin: 0 0 16px;
+    background:
+      radial-gradient(circle at 13px 13px, #3B3632 0 8.5px, #5A5450 9px 10px, transparent 10.5px) 0 0 / 26px 26px,
+      radial-gradient(circle at 13px 13px, transparent 0 2px, var(--steel) 2.5px 3.5px, transparent 4px) 13px 0 / 26px 26px;
+  }
+
+  footer .foot-row {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 0 36px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  footer .accent-text {
+    color: var(--amber);
+  }
+
+  .alert-banner {
+    background: var(--oxblood);
+    color: #F3EFE6;
+    border-radius: 16px;
+    padding: 12px 18px;
+    font: 500 12px/1.5 var(--mono);
+    letter-spacing: .06em;
+    display: none;
+  }
+  .alert-banner.visible {
+    display: block;
+  }
+
+  @media (max-width: 960px) {
+    .shell { padding: 0 20px; }
+    header.topbar {
+      grid-template-columns: 1fr;
+      justify-items: start;
+      gap: 14px;
+    }
+    .mode-nav { justify-self: start; }
+    .status-bar { justify-content: flex-start; }
+    .stage-card {
+      grid-template-columns: 1fr;
+      border-radius: 28px;
+    }
+    .stage-porthole {
+      flex-direction: row;
+      justify-content: center;
+    }
+    .port {
+      width: 136px;
+      height: 136px;
+    }
+    .controls-grid {
+      grid-template-columns: 1fr;
+    }
+    footer .foot-row { padding: 0 20px 20px; }
+  }
+
+  @media (max-width: 600px) {
+    .piano-wrap { height: 112px; }
+    .key .note-name { display: none; }
+    .canvas-frame { height: 184px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+    }
+    .card:hover {
+      transform: none;
+    }
+  }
+</style>
+</head>
+<body>
+  <div class="shell">
+    <div class="zipper" aria-hidden="true"></div>
+
+    <header class="topbar">
+      <div class="brand">
+        <div class="dial" aria-hidden="true">
+          <div class="acrylic"></div>
+          <div class="face">
+            <div class="hand hour" id="dial-hour"></div>
+            <div class="hand min" id="dial-min"></div>
+            <div class="cap"></div>
+          </div>
+        </div>
+        <div class="title-block">
+          <h1>FAIR<span>WAVE</span></h1>
+          <p class="kicker">CMI PAGE 6 · 128-BYTE 8-BIT WAVETABLE</p>
+        </div>
+      </div>
+
+      <nav class="mode-nav" aria-label="Editor pages" role="tablist">
+        <button type="button" class="mode-tab" id="tab-page6" role="tab" aria-selected="true" aria-controls="editor-stage">Page 6 · Draw</button>
+        <button type="button" class="mode-tab" id="tab-page4" role="tab" aria-selected="false" aria-controls="editor-stage">Page 4 · Harmonics</button>
+      </nav>
+
+      <div class="status-bar">
+        <span class="chip" id="midi-chip" aria-live="polite">
+          <span class="dot" aria-hidden="true"></span>
+          <span id="midi-status-text">MIDI: SCANNING</span>
+        </span>
+        <button type="button" class="btn primary" id="audition-btn" aria-pressed="false">Hold Tone</button>
+      </div>
+    </header>
+
+    <div class="discmail" aria-hidden="true"></div>
+
+    <main id="main-content">
+      <div id="audio-alert" class="alert-banner" role="alert"></div>
+
+      <!-- Primary Feature Stage: Waveform / Harmonic Editor + Live Porthole Scope -->
+      <section class="stage-card" id="editor-stage" aria-label="Waveform editor and monitor">
+        <div class="stage-main">
+          <div class="stage-head">
+            <div class="stage-title-group">
+              <span class="badge live" id="page-badge">PAGE 6</span>
+              <h2 id="stage-heading">128-BYTE WAVEFORM BUFFER</h2>
+              <span class="readout" id="cursor-readout">INT8 [-128..127] · ZERO-ORDER HOLD</span>
+            </div>
+            <div class="stage-actions">
+              <button type="button" class="btn compact active" id="slot-a-btn" aria-pressed="true">Edit A</button>
+              <button type="button" class="btn compact" id="slot-b-btn" aria-pressed="false">Edit B</button>
+              <button type="button" class="btn compact" id="smooth-btn" title="3-point moving average smooth">Smooth</button>
+              <button type="button" class="btn compact" id="invert-btn" title="Invert waveform polarity">Invert</button>
+              <button type="button" class="btn compact" id="clear-btn" title="Zero current buffer">Clear</button>
+            </div>
+          </div>
+
+          <div class="canvas-frame">
+            <canvas id="editor-canvas" width="768" height="224" aria-label="Interactive 128-byte waveform and 32-harmonic drawing grid"></canvas>
+          </div>
+
+          <div class="preset-row">
+            <div class="preset-group" role="group" aria-label="Waveform presets">
+              <span class="preset-label">Seed:</span>
+              <button type="button" class="btn compact" data-preset="choir">Choir</button>
+              <button type="button" class="btn compact" data-preset="brass">Brass</button>
+              <button type="button" class="btn compact" data-preset="sine">Sine</button>
+              <button type="button" class="btn compact" data-preset="saw">Saw</button>
+              <button type="button" class="btn compact" data-preset="square">Square</button>
+              <button type="button" class="btn compact" data-preset="tri">Tri</button>
+              <button type="button" class="btn compact" data-preset="organ">Organ</button>
+              <button type="button" class="btn compact" data-preset="noise">8-Bit Noise</button>
+            </div>
+            <span class="readout" id="voice-readout">VOICES: 0 / 8</span>
+          </div>
+        </div>
+
+        <div class="stage-porthole">
+          <div class="port">
+            <canvas id="scope-canvas" width="200" height="200" aria-label="Live audio output oscilloscope"></canvas>
+          </div>
+          <div class="port-caption" id="pitch-readout">
+            DAC MONITOR<br>READY · CLICK KEY
+          </div>
+        </div>
+      </section>
+
+      <!-- Three Uniform Cosmocorps Cream Control Cards -->
+      <section class="controls-grid" aria-label="Synthesizer parameters">
+        <!-- Card 1: A/B Segment Morph & Master -->
+        <article class="card">
+          <div class="card-head">
+            <div class="meta-row">
+              <span class="badge live">Segment</span>
+              <span class="readout" style="color:var(--lucite)">INT8 BLEND</span>
+            </div>
+            <h3>A / B Wave Morph</h3>
+          </div>
+
+          <div class="param">
+            <div class="param-head">
+              <label for="morph-slider">Morph A ⇄ B</label>
+              <output id="morph-out" for="morph-slider">0%</output>
+            </div>
+            <input type="range" id="morph-slider" min="0" max="100" step="1" value="0" aria-valuetext="0 percent, Slot A">
+          </div>
+
+          <div class="slot-controls">
+            <button type="button" class="btn compact" id="copy-ab-btn">Copy A → B</button>
+            <button type="button" class="btn compact" id="swap-ab-btn">Swap A ⇄ B</button>
+          </div>
+
+          <div class="param">
+            <div class="param-head">
+              <label for="gain-slider">Master Level</label>
+              <output id="gain-out" for="gain-slider">75%</output>
+            </div>
+            <input type="range" id="gain-slider" min="0" max="100" step="1" value="75" aria-valuetext="75 percent">
+          </div>
+        </article>
+
+        <!-- Card 2: Analog DAC Low-Pass Filter & MIDI Device -->
+        <article class="card">
+          <div class="card-head">
+            <div class="meta-row">
+              <span class="badge tool">Analog Stage</span>
+              <span class="readout" style="color:var(--lucite)">BIQUAD LPF</span>
+            </div>
+            <h3>DAC Anti-Alias Filter</h3>
+          </div>
+
+          <div class="switch-row">
+            <label for="filter-toggle">Low-Pass Stage Active</label>
+            <input type="checkbox" id="filter-toggle" class="espace-switch" switch checked>
+          </div>
+
+          <div class="param">
+            <div class="param-head">
+              <label for="cutoff-slider">Cutoff Frequency</label>
+              <output id="cutoff-out" for="cutoff-slider">6.0 kHz</output>
+            </div>
+            <input type="range" id="cutoff-slider" min="0" max="1000" step="1" value="650" aria-valuetext="6.0 kilohertz">
+          </div>
+
+          <div class="param">
+            <div class="param-head">
+              <label for="q-slider">Resonance (Q)</label>
+              <output id="q-out" for="q-slider">0.7</output>
+            </div>
+            <input type="range" id="q-slider" min="5" max="80" step="1" value="7" aria-valuetext="Q 0.7">
+          </div>
+        </article>
+
+        <!-- Card 3: ADSR Amplitude Envelope -->
+        <article class="card">
+          <div class="card-head">
+            <div class="meta-row">
+              <span class="badge">Envelope</span>
+              <span class="readout" style="color:var(--lucite)">8-VOICE POLY</span>
+            </div>
+            <h3>Amplitude ADSR</h3>
+          </div>
+
+          <div class="adsr-grid">
+            <div class="param">
+              <div class="param-head">
+                <label for="env-a">Attack</label>
+                <output id="env-a-out" for="env-a">12 ms</output>
+              </div>
+              <input type="range" id="env-a" min="2" max="1500" step="1" value="12">
+            </div>
+
+            <div class="param">
+              <div class="param-head">
+                <label for="env-d">Decay</label>
+                <output id="env-d-out" for="env-d">240 ms</output>
+              </div>
+              <input type="range" id="env-d" min="10" max="2000" step="5" value="240">
+            </div>
+
+            <div class="param">
+              <div class="param-head">
+                <label for="env-s">Sustain</label>
+                <output id="env-s-out" for="env-s">68%</output>
+              </div>
+              <input type="range" id="env-s" min="0" max="100" step="1" value="68">
+            </div>
+
+            <div class="param">
+              <div class="param-head">
+                <label for="env-r">Release</label>
+                <output id="env-r-out" for="env-r">320 ms</output>
+              </div>
+              <input type="range" id="env-r" min="10" max="2500" step="5" value="320">
+            </div>
+          </div>
+
+          <div class="param" style="margin-top:auto;">
+            <label for="midi-device-select" class="visually-hidden">MIDI Input Device</label>
+            <select id="midi-device-select" class="midi-select" aria-label="MIDI Input Device">
+              <option value="all">MIDI INPUT: ALL DEVICES</option>
+            </select>
+          </div>
+        </article>
+      </section>
+
+      <!-- On-Screen Musical Keyboard + QWERTY Mapping -->
+      <section class="keyboard-card" aria-label="Musical keyboard">
+        <div class="kbd-head">
+          <div class="kbd-title">
+            <h2>12-TET KEYBOARD</h2>
+            <span class="kbd-hint">QWERTY: A–L / W–P · OCTAVE: Z / X</span>
+          </div>
+          <div class="kbd-controls">
+            <button type="button" class="btn compact" id="oct-down" aria-label="Octave down">Oct −</button>
+            <span class="octave-display" id="octave-label">C3 – C5</span>
+            <button type="button" class="btn compact" id="oct-up" aria-label="Octave up">Oct +</button>
+            <button type="button" class="btn compact" id="panic-btn">All Off</button>
+          </div>
+        </div>
+
+        <div class="piano-wrap" id="piano-wrap" role="group" aria-label="Two octave piano keyboard">
+          <div class="white-keys" id="white-keys"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer>
+    <div class="discmail" aria-hidden="true"></div>
+    <div class="foot-row">
+      <span>FAIRWAVE · ZERO-ORDER HOLD 8-BIT WORKLET · NO LIBRARIES OR NETWORK REQUESTS.</span>
+      <span><span class="accent-text">INT8(128)</span> · PHASE ACCUMULATOR · ESPACE V1</span>
+    </div>
+  </footer>
+
+<script>
+(() => {
+  'use strict';
+
+  /* =========================================================================
+     1. ESPACE DIAL CLOCK (real local time minute/hour hands)
+     ========================================================================= */
+  const dialHour = document.getElementById('dial-hour');
+  const dialMin = document.getElementById('dial-min');
+  function updateDialClock() {
+    const now = new Date();
+    const minutes = now.getMinutes() + now.getSeconds() / 60;
+    const hours = (now.getHours() % 12) + minutes / 60;
+    dialHour.style.transform = `translateX(-50%) rotate(${hours * 30}deg)`;
+    dialMin.style.transform = `translateX(-50%) rotate(${minutes * 6}deg)`;
+  }
+  updateDialClock();
+  setInterval(updateDialClock, 15000);
+
+  /* =========================================================================
+     2. 128-BYTE 8-BIT WAVEFORM STATE (Slot A, Slot B, Live Morphed Int8Array)
+     ========================================================================= */
+  const TABLE_SIZE = 128;
+  const HARMONIC_COUNT = 32;
+
+  // Audio graph handles. Declared up-front because the initial buffer seed
+  // below calls postWaveToWorklet() before the audio section is reached.
+  let audioCtx = null;
+  let workletNode = null;
+  let filterNode = null;
+  let wetGain = null;
+  let dryGain = null;
+  let masterGainNode = null;
+  let analyserNode = null;
+  let audioInitPromise = null;
+
+  const bufferA = new Int8Array(TABLE_SIZE);
+  const bufferB = new Int8Array(TABLE_SIZE);
+  const morphedBuffer = new Int8Array(TABLE_SIZE);
+
+  // 32-harmonic magnitudes (0..1) for Page 4 editor, synced per slot
+  const harmonicsA = new Float32Array(HARMONIC_COUNT);
+  const harmonicsB = new Float32Array(HARMONIC_COUNT);
+
+  const state = {
+    page: 'page6',       // 'page6' | 'page4'
+    activeSlot: 'A',     // 'A' | 'B'
+    morph: 0,            // 0..1
+    baseOctave: 3,       // C3 (MIDI 48) through C5 (MIDI 72)
+    auditionActive: false,
+    filterEnabled: true,
+    filterCutoff: 6000,
+    filterQ: 0.7,
+    masterGain: 0.75,
+    adsr: {
+      attack: 0.012,
+      decay: 0.24,
+      sustain: 0.68,
+      release: 0.32
+    },
+    activeNotes: new Map(), // midi -> Set of sources ('pointer', 'qwerty', 'midi', 'audition')
+    lastNoteText: 'READY · CLICK KEY',
+    selectedMidiId: 'all'
+  };
+
+  function clampInt8(v) {
+    return Math.max(-128, Math.min(127, Math.round(v)));
+  }
+
+  function getActiveBuffer() {
+    return state.activeSlot === 'A' ? bufferA : bufferB;
+  }
+
+  function getActiveHarmonics() {
+    return state.activeSlot === 'A' ? harmonicsA : harmonicsB;
+  }
+
+  // Extract 32 harmonic magnitudes from a 128-byte waveform via exact DFT
+  function extractHarmonicsFromBuffer(buf, targetHarmonics) {
+    let maxMag = 0;
+    const mags = new Float32Array(HARMONIC_COUNT);
+    for (let h = 1; h <= HARMONIC_COUNT; h++) {
+      let re = 0;
+      let im = 0;
+      for (let i = 0; i < TABLE_SIZE; i++) {
+        const angle = (2 * Math.PI * h * i) / TABLE_SIZE;
+        const val = buf[i] / 128;
+        re += val * Math.cos(angle);
+        im += val * Math.sin(angle);
+      }
+      const mag = (2 / TABLE_SIZE) * Math.hypot(re, im);
+      mags[h - 1] = mag;
+      if (mag > maxMag) maxMag = mag;
+    }
+    const norm = maxMag > 0.001 ? maxMag : 1;
+    for (let h = 0; h < HARMONIC_COUNT; h++) {
+      targetHarmonics[h] = Math.min(1, mags[h] / norm);
+    }
+  }
+
+  // Synthesize 32 additive harmonics directly into quantized Int8Array(128)
+  function synthesizeHarmonicsToBuffer(harmonics, targetBuf) {
+    const raw = new Float32Array(TABLE_SIZE);
+    let peak = 0;
+    for (let i = 0; i < TABLE_SIZE; i++) {
+      let sum = 0;
+      for (let h = 0; h < HARMONIC_COUNT; h++) {
+        const amp = harmonics[h];
+        if (amp > 0.0001) {
+          sum += amp * Math.sin((2 * Math.PI * (h + 1) * i) / TABLE_SIZE);
+        }
+      }
+      raw[i] = sum;
+      const abs = Math.abs(sum);
+      if (abs > peak) peak = abs;
+    }
+    if (peak < 1e-6) {
+      targetBuf.fill(0);
+      return;
+    }
+    const scale = 127 / peak;
+    for (let i = 0; i < TABLE_SIZE; i++) {
+      targetBuf[i] = clampInt8(raw[i] * scale);
+    }
+  }
+
+  function fillPreset(buf, harm, name) {
+    harm.fill(0);
+    if (name === 'choir') {
+      // Iconic Fairlight-esque vocal formant harmonic spectrum
+      const weights = [
+        [1, 1.0], [2, 0.72], [3, 0.56], [4, 0.34], [5, 0.62], [6, 0.45],
+        [7, 0.18], [9, 0.28], [11, 0.22], [13, 0.14], [16, 0.11]
+      ];
+      for (const [h, a] of weights) harm[h - 1] = a;
+      synthesizeHarmonicsToBuffer(harm, buf);
+    } else if (name === 'brass') {
+      for (let h = 1; h <= 20; h++) {
+        harm[h - 1] = Math.pow(1 / h, 0.68) * (h % 2 === 1 ? 1.0 : 0.78);
+      }
+      synthesizeHarmonicsToBuffer(harm, buf);
+    } else if (name === 'sine') {
+      harm[0] = 1.0;
+      synthesizeHarmonicsToBuffer(harm, buf);
+    } else if (name === 'saw') {
+      for (let i = 0; i < TABLE_SIZE; i++) {
+        buf[i] = clampInt8(((i / (TABLE_SIZE - 1)) * 2 - 1) * 127);
+      }
+      extractHarmonicsFromBuffer(buf, harm);
+    } else if (name === 'square') {
+      for (let i = 0; i < TABLE_SIZE; i++) {
+        buf[i] = i < TABLE_SIZE / 2 ? 127 : -128;
+      }
+      extractHarmonicsFromBuffer(buf, harm);
+    } else if (name === 'tri') {
+      for (let i = 0; i < TABLE_SIZE; i++) {
+        const p = i / TABLE_SIZE;
+        const v = p < 0.25 ? p * 4 : (p < 0.75 ? 2 - p * 4 : p * 4 - 4);
+        buf[i] = clampInt8(v * 127);
+      }
+      extractHarmonicsFromBuffer(buf, harm);
+    } else if (name === 'organ') {
+      const drawbars = [[1, 1], [2, 0.8], [3, 0.9], [4, 0.75], [6, 0.55], [8, 0.65], [12, 0.4], [16, 0.35]];
+      for (const [h, a] of drawbars) harm[h - 1] = a;
+      synthesizeHarmonicsToBuffer(harm, buf);
+    } else if (name === 'noise') {
+      // Stepped 8-bit LFSR-style deterministic crunch
+      let seed = 0x5A3C;
+      for (let i = 0; i < TABLE_SIZE; i++) {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        buf[i] = clampInt8(((seed >>> 24) - 128));
+      }
+      extractHarmonicsFromBuffer(buf, harm);
+    }
+  }
+
+  function recomputeMorphedBuffer() {
+    const m = state.morph;
+    const inv = 1 - m;
+    for (let i = 0; i < TABLE_SIZE; i++) {
+      morphedBuffer[i] = clampInt8(bufferA[i] * inv + bufferB[i] * m);
+    }
+    postWaveToWorklet();
+  }
+
+  // Seed Slot A (Choir) and Slot B (Brass)
+  fillPreset(bufferA, harmonicsA, 'choir');
+  fillPreset(bufferB, harmonicsB, 'brass');
+  recomputeMorphedBuffer();
+
+  /* =========================================================================
+     3. WEB AUDIO ENGINE: Custom Variable-Clock AudioWorklet via Blob URL
+     ========================================================================= */
+  const WORKLET_SOURCE = `
+    class FairwaveProcessor extends AudioWorkletProcessor {
+      constructor() {
+        super();
+        this.table = new Int8Array(128);
+        this.maxVoices = 8;
+        this.voices = [];
+        this.adsr = { attack: 0.012, decay: 0.24, sustain: 0.68, release: 0.32 };
+
+        for (let i = 0; i < this.maxVoices; i++) {
+          this.voices.push({
+            active: false,
+            midi: -1,
+            freq: 440,
+            phase: 0,
+            velocity: 0.85,
+            env: 0,
+            stage: 'idle',
+            age: 0
+          });
+        }
+        this.voiceClock = 0;
+
+        this.port.onmessage = (e) => {
+          const msg = e.data;
+          if (!msg || !msg.type) return;
+
+          if (msg.type === 'wave' && msg.buffer) {
+            this.table.set(msg.buffer);
+          } else if (msg.type === 'adsr') {
+            this.adsr.attack = Math.max(0.002, msg.attack);
+            this.adsr.decay = Math.max(0.005, msg.decay);
+            this.adsr.sustain = Math.max(0, Math.min(1, msg.sustain));
+            this.adsr.release = Math.max(0.005, msg.release);
+          } else if (msg.type === 'noteOn') {
+            this.triggerVoice(msg.midi, msg.freq, msg.velocity ?? 0.85);
+          } else if (msg.type === 'noteOff') {
+            this.releaseVoice(msg.midi);
+          } else if (msg.type === 'allNotesOff') {
+            for (const v of this.voices) {
+              if (v.active && v.stage !== 'release') {
+                v.stage = 'release';
+              }
+            }
+          }
+        };
+      }
+
+      triggerVoice(midi, freq, velocity) {
+        // Retrigger existing voice for same MIDI note if already allocated
+        let voice = this.voices.find(v => v.active && v.midi === midi);
+        if (!voice) {
+          voice = this.voices.find(v => !v.active);
+        }
+        if (!voice) {
+          // Steal oldest releasing voice first, otherwise oldest active voice
+          const releasing = this.voices.filter(v => v.stage === 'release');
+          const pool = releasing.length ? releasing : this.voices;
+          voice = pool.reduce((oldest, v) => (v.age < oldest.age ? v : oldest), pool[0]);
+        }
+        voice.active = true;
+        voice.midi = midi;
+        voice.freq = freq;
+        voice.velocity = Math.max(0.05, Math.min(1, velocity));
+        if (voice.stage === 'idle') {
+          voice.phase = 0;
+        }
+        voice.stage = 'attack';
+        voice.age = ++this.voiceClock;
+      }
+
+      releaseVoice(midi) {
+        for (const v of this.voices) {
+          if (v.active && v.midi === midi && v.stage !== 'release') {
+            v.stage = 'release';
+          }
+        }
+      }
+
+      process(inputs, outputs) {
+        const output = outputs[0];
+        if (!output || output.length === 0) return true;
+        const ch0 = output[0];
+        const len = ch0.length;
+        const sr = sampleRate;
+
+        const atkStep = 1 / (this.adsr.attack * sr);
+        const decStep = 1 / (this.adsr.decay * sr);
+        const relStep = 1 / (this.adsr.release * sr);
+        const sus = this.adsr.sustain;
+        const table = this.table;
+
+        for (let s = 0; s < len; s++) {
+          let mix = 0;
+          for (let i = 0; i < this.maxVoices; i++) {
+            const v = this.voices[i];
+            if (!v.active) continue;
+
+            // Envelope state machine (sample-accurate ADSR)
+            if (v.stage === 'attack') {
+              v.env += atkStep;
+              if (v.env >= 1) {
+                v.env = 1;
+                v.stage = 'decay';
+              }
+            } else if (v.stage === 'decay') {
+              v.env -= (1 - sus) * decStep;
+              if (v.env <= sus) {
+                v.env = sus;
+                v.stage = 'sustain';
+              }
+            } else if (v.stage === 'release') {
+              v.env -= relStep;
+              if (v.env <= 0.0001) {
+                v.env = 0;
+                v.active = false;
+                v.stage = 'idle';
+                v.midi = -1;
+                continue;
+              }
+            }
+
+            // Authentic Fairlight variable-clock phase accumulator + zero-order hold
+            const phaseInc = (v.freq * 128) / sr;
+            const idx = Math.floor(v.phase) & 127;
+            const sample = table[idx] / 128.0;
+
+            v.phase += phaseInc;
+            if (v.phase >= 128) {
+              v.phase -= Math.floor(v.phase / 128) * 128;
+            }
+
+            mix += sample * v.env * v.velocity;
+          }
+
+          // Voice headroom scaling (8 voices) with gentle saturation guard
+          const outSample = mix * 0.28;
+          ch0[s] = outSample > 1 ? 1 : (outSample < -1 ? -1 : outSample);
+        }
+
+        // Copy mono bus to remaining channels if stereo
+        for (let c = 1; c < output.length; c++) {
+          output[c].set(ch0);
+        }
+        return true;
+      }
+    }
+
+    registerProcessor('fairwave-processor', FairwaveProcessor);
+  `;
+
+  const audioAlert = document.getElementById('audio-alert');
+
+  function showAudioError(msg) {
+    audioAlert.textContent = msg;
+    audioAlert.classList.add('visible');
+  }
+
+  async function ensureAudioReady() {
+    if (audioCtx && workletNode) {
+      if (audioCtx.state === 'suspended') {
+        await audioCtx.resume();
+      }
+      return true;
+    }
+    if (audioInitPromise) return audioInitPromise;
+
+    audioInitPromise = (async () => {
+      try {
+        const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextCtor) {
+          showAudioError('Web Audio API is not supported in this browser.');
+          return false;
+        }
+        audioCtx = new AudioContextCtor();
+        if (!audioCtx.audioWorklet) {
+          showAudioError('AudioWorklet requires a secure context (localhost or HTTPS). Serve this file over a local server.');
+          return false;
+        }
+
+        const blob = new Blob([WORKLET_SOURCE], { type: 'application/javascript' });
+        const blobUrl = URL.createObjectURL(blob);
+        try {
+          await audioCtx.audioWorklet.addModule(blobUrl);
+        } catch (blobErr) {
+          // Fallback to data URI in case a browser restricts blob: under file://
+          const dataUrl = 'data:application/javascript;charset=utf-8,' + encodeURIComponent(WORKLET_SOURCE);
+          await audioCtx.audioWorklet.addModule(dataUrl);
+        } finally {
+          URL.revokeObjectURL(blobUrl);
+        }
+
+        workletNode = new AudioWorkletNode(audioCtx, 'fairwave-processor', {
+          numberOfInputs: 0,
+          numberOfOutputs: 1,
+          outputChannelCount: [2]
+        });
+
+        filterNode = audioCtx.createBiquadFilter();
+        filterNode.type = 'lowpass';
+        filterNode.frequency.value = state.filterCutoff;
+        filterNode.Q.value = state.filterQ;
+
+        // Click-free parallel filter bypass routing
+        wetGain = audioCtx.createGain();
+        dryGain = audioCtx.createGain();
+        wetGain.gain.value = state.filterEnabled ? 1 : 0;
+        dryGain.gain.value = state.filterEnabled ? 0 : 1;
+
+        masterGainNode = audioCtx.createGain();
+        masterGainNode.gain.value = state.masterGain;
+
+        analyserNode = audioCtx.createAnalyser();
+        analyserNode.fftSize = 1024;
+        analyserNode.smoothingTimeConstant = 0.65;
+
+        workletNode.connect(filterNode);
+        filterNode.connect(wetGain);
+        wetGain.connect(masterGainNode);
+
+        workletNode.connect(dryGain);
+        dryGain.connect(masterGainNode);
+
+        masterGainNode.connect(analyserNode);
+        analyserNode.connect(audioCtx.destination);
+
+        // Push initial 128-byte buffer and ADSR
+        postWaveToWorklet();
+        postAdsrToWorklet();
+
+        if (audioCtx.state === 'suspended') {
+          await audioCtx.resume();
+        }
+        audioAlert.classList.remove('visible');
+        return true;
+      } catch (err) {
+        showAudioError(`Audio engine could not start: ${err.message}`);
+        audioInitPromise = null;
+        return false;
+      }
+    })();
+
+    return audioInitPromise;
+  }
+
+  function postWaveToWorklet() {
+    if (!workletNode) return;
+    // Send a copy of the Int8Array(128)
+    workletNode.port.postMessage({
+      type: 'wave',
+      buffer: new Int8Array(morphedBuffer)
+    });
+  }
+
+  function postAdsrToWorklet() {
+    if (!workletNode) return;
+    workletNode.port.postMessage({
+      type: 'adsr',
+      attack: state.adsr.attack,
+      decay: state.adsr.decay,
+      sustain: state.adsr.sustain,
+      release: state.adsr.release
+    });
+  }
+
+  function midiToFreq(midi) {
+    return 440 * Math.pow(2, (midi - 69) / 12);
+  }
+
+  const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  function midiToName(midi) {
+    const oct = Math.floor(midi / 12) - 1;
+    return `${NOTE_NAMES[midi % 12]}${oct}`;
+  }
+
+  const voiceReadout = document.getElementById('voice-readout');
+  const pitchReadout = document.getElementById('pitch-readout');
+
+  function updateVoiceUI() {
+    const count = Math.min(8, state.activeNotes.size);
+    voiceReadout.textContent = `VOICES: ${count} / 8`;
+    pitchReadout.innerHTML = `DAC MONITOR<br>${state.lastNoteText}`;
+  }
+
+  async function noteOn(midi, source, velocity = 0.85) {
+    const ready = await ensureAudioReady();
+    if (!ready) return;
+
+    let sources = state.activeNotes.get(midi);
+    const alreadyHeld = sources && sources.size > 0;
+    if (!sources) {
+      sources = new Set();
+      state.activeNotes.set(midi, sources);
+    }
+    sources.add(source);
+
+    const freq = midiToFreq(midi);
+    if (!alreadyHeld) {
+      workletNode.port.postMessage({
+        type: 'noteOn',
+        midi,
+        freq,
+        velocity
+      });
+    }
+    state.lastNoteText = `${midiToName(midi)} · ${freq.toFixed(1)} HZ`;
+    setKeyVisual(midi, true);
+    updateVoiceUI();
+  }
+
+  function noteOff(midi, source) {
+    const sources = state.activeNotes.get(midi);
+    if (!sources) return;
+    sources.delete(source);
+    if (sources.size === 0) {
+      state.activeNotes.delete(midi);
+      if (workletNode) {
+        workletNode.port.postMessage({ type: 'noteOff', midi });
+      }
+      setKeyVisual(midi, false);
+      updateVoiceUI();
+    }
+  }
+
+  function allNotesOff() {
+    for (const midi of Array.from(state.activeNotes.keys())) {
+      setKeyVisual(midi, false);
+    }
+    state.activeNotes.clear();
+    if (state.auditionActive) {
+      state.auditionActive = false;
+      auditionBtn.setAttribute('aria-pressed', 'false');
+      auditionBtn.textContent = 'Hold Tone';
+    }
+    if (workletNode) {
+      workletNode.port.postMessage({ type: 'allNotesOff' });
+    }
+    state.lastNoteText = 'ALL VOICES OFF';
+    updateVoiceUI();
+  }
+
+  /* =========================================================================
+     4. INTERACTIVE WAVEFORM (PAGE 6) & 32-HARMONIC (PAGE 4) CANVAS EDITOR
+     ========================================================================= */
+  const editorCanvas = document.getElementById('editor-canvas');
+  // Pointer input is captured on the whole frame so strokes can start in the
+  // rounded (clipped) corners, i.e. byte 0 / byte 127 at full scale.
+  const editorFrame = editorCanvas.parentElement;
+  const eCtx = editorCanvas.getContext('2d');
+  const cursorReadout = document.getElementById('cursor-readout');
+  const pageBadge = document.getElementById('page-badge');
+  const stageHeading = document.getElementById('stage-heading');
+  const tabPage6 = document.getElementById('tab-page6');
+  const tabPage4 = document.getElementById('tab-page4');
+  const slotABtn = document.getElementById('slot-a-btn');
+  const slotBBtn = document.getElementById('slot-b-btn');
+
+  let canvasCssWidth = 768;
+  let canvasCssHeight = 224;
+
+  function resizeEditorCanvas() {
+    const rect = editorCanvas.parentElement.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvasCssWidth = Math.max(200, Math.floor(rect.width));
+    canvasCssHeight = Math.max(150, Math.floor(rect.height));
+    editorCanvas.width = Math.floor(canvasCssWidth * dpr);
+    editorCanvas.height = Math.floor(canvasCssHeight * dpr);
+    eCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    renderEditor();
+  }
+
+  function renderEditor() {
+    const w = canvasCssWidth;
+    const h = canvasCssHeight;
+    eCtx.clearRect(0, 0, w, h);
+
+    // Background
+    eCtx.fillStyle = '#191715';
+    eCtx.fillRect(0, 0, w, h);
+
+    if (state.page === 'page6') {
+      renderPage6(w, h);
+    } else {
+      renderPage4(w, h);
+    }
+  }
+
+  function drawStairWave(buf, w, h, strokeStyle, lineWidth, dashed = false, fillStyle = null) {
+    const padY = 14;
+    const usableH = h - padY * 2;
+    const midY = padY + usableH / 2;
+    const stepW = w / TABLE_SIZE;
+
+    eCtx.save();
+    if (dashed) eCtx.setLineDash([4, 4]);
+
+    if (fillStyle) {
+      eCtx.beginPath();
+      eCtx.moveTo(0, midY);
+      for (let i = 0; i < TABLE_SIZE; i++) {
+        const x0 = i * stepW;
+        const x1 = (i + 1) * stepW;
+        const y = midY - (buf[i] / 128) * (usableH / 2);
+        eCtx.lineTo(x0, y);
+        eCtx.lineTo(x1, y);
+      }
+      eCtx.lineTo(w, midY);
+      eCtx.closePath();
+      eCtx.fillStyle = fillStyle;
+      eCtx.fill();
+    }
+
+    eCtx.beginPath();
+    for (let i = 0; i < TABLE_SIZE; i++) {
+      const x0 = i * stepW;
+      const x1 = (i + 1) * stepW;
+      const y = midY - (buf[i] / 128) * (usableH / 2);
+      if (i === 0) eCtx.moveTo(x0, y);
+      else eCtx.lineTo(x0, y);
+      eCtx.lineTo(x1, y);
+    }
+    eCtx.strokeStyle = strokeStyle;
+    eCtx.lineWidth = lineWidth;
+    eCtx.stroke();
+    eCtx.restore();
+  }
+
+  function renderPage6(w, h) {
+    const padY = 14;
+    const usableH = h - padY * 2;
+    const midY = padY + usableH / 2;
+
+    // 8 vertical divisions (every 16 bytes) + quartile horizontal rules
+    eCtx.strokeStyle = 'rgba(169, 173, 177, 0.16)';
+    eCtx.lineWidth = 1;
+    for (let seg = 1; seg < 8; seg++) {
+      const x = Math.round((w * seg) / 8) + 0.5;
+      eCtx.beginPath();
+      eCtx.moveTo(x, 0);
+      eCtx.lineTo(x, h);
+      eCtx.stroke();
+    }
+    for (const frac of [0, 0.25, 0.75, 1]) {
+      const y = Math.round(padY + usableH * frac) + 0.5;
+      eCtx.beginPath();
+      eCtx.moveTo(0, y);
+      eCtx.lineTo(w, y);
+      eCtx.stroke();
+    }
+
+    // Center zero-crossing rule in Brushed Steel
+    eCtx.strokeStyle = 'rgba(169, 173, 177, 0.45)';
+    eCtx.beginPath();
+    eCtx.moveTo(0, Math.round(midY) + 0.5);
+    eCtx.lineTo(w, Math.round(midY) + 0.5);
+    eCtx.stroke();
+
+    // Scale labels
+    eCtx.fillStyle = 'rgba(212, 214, 216, 0.55)';
+    eCtx.font = '500 10px "Plex Mono", ui-monospace, monospace';
+    eCtx.fillText('+127', 8, padY + 9);
+    eCtx.fillText('0', 8, midY - 4);
+    eCtx.fillText('-128', 8, h - padY - 3);
+    eCtx.fillText(`SLOT ${state.activeSlot}`, w - 54, padY + 9);
+
+    // If morphing between A and B, draw ghost references of A and B
+    if (state.morph > 0.005 && state.morph < 0.995) {
+      drawStairWave(bufferA, w, h, 'rgba(169, 173, 177, 0.35)', 1.25, true);
+      drawStairWave(bufferB, w, h, 'rgba(217, 100, 107, 0.42)', 1.25, true);
+      drawStairWave(morphedBuffer, w, h, '#E0771C', 2.2, false, 'rgba(224, 119, 28, 0.16)');
+    } else {
+      // Show inactive slot subtly for context if different
+      const inactive = state.activeSlot === 'A' ? bufferB : bufferA;
+      drawStairWave(inactive, w, h, 'rgba(169, 173, 177, 0.18)', 1, true);
+      // Active waveform being edited & heard
+      const activeBuf = state.morph >= 0.995 ? bufferB : (state.morph <= 0.005 ? bufferA : morphedBuffer);
+      const editBuf = getActiveBuffer();
+      if (editBuf !== activeBuf) {
+        drawStairWave(activeBuf, w, h, 'rgba(169, 173, 177, 0.4)', 1.5, true);
+      }
+      drawStairWave(editBuf, w, h, '#E0771C', 2.2, false, 'rgba(224, 119, 28, 0.16)');
+    }
+  }
+
+  function renderPage4(w, h) {
+    const padX = 16;
+    const padTop = 18;
+    const padBottom = 26;
+    const usableW = w - padX * 2;
+    const usableH = h - padTop - padBottom;
+    const harmonics = getActiveHarmonics();
+
+    // Horizontal reference grid
+    eCtx.strokeStyle = 'rgba(169, 173, 177, 0.16)';
+    eCtx.lineWidth = 1;
+    for (const frac of [0, 0.25, 0.5, 0.75, 1]) {
+      const y = Math.round(padTop + usableH * frac) + 0.5;
+      eCtx.beginPath();
+      eCtx.moveTo(padX, y);
+      eCtx.lineTo(w - padX, y);
+      eCtx.stroke();
+    }
+
+    const colW = usableW / HARMONIC_COUNT;
+    const gap = Math.max(2, Math.floor(colW * 0.22));
+    const barW = Math.max(4, colW - gap);
+
+    for (let i = 0; i < HARMONIC_COUNT; i++) {
+      const amp = harmonics[i];
+      const x = padX + i * colW + gap / 2;
+      const barH = amp * usableH;
+      const y = padTop + usableH - barH;
+
+      // Track slot background
+      eCtx.fillStyle = 'rgba(169, 173, 177, 0.10)';
+      eCtx.beginPath();
+      eCtx.roundRect(x, padTop, barW, usableH, 4);
+      eCtx.fill();
+
+      // Active harmonic bar in Espace Amber (or Steel for subtle low partials)
+      if (barH > 0.5) {
+        eCtx.fillStyle = i === 0 ? '#F3EFE6' : '#E0771C';
+        eCtx.beginPath();
+        eCtx.roundRect(x, y, barW, barH, [4, 4, 2, 2]);
+        eCtx.fill();
+      }
+
+      // Harmonic number ticks every 4th + H1
+      if (i === 0 || (i + 1) % 4 === 0) {
+        eCtx.fillStyle = 'rgba(212, 214, 216, 0.65)';
+        eCtx.font = '500 9.5px "Plex Mono", ui-monospace, monospace';
+        eCtx.textAlign = 'center';
+        eCtx.fillText(String(i + 1), x + barW / 2, h - 8);
+      }
+    }
+    eCtx.textAlign = 'left';
+    eCtx.fillStyle = 'rgba(212, 214, 216, 0.6)';
+    eCtx.font = '500 10px "Plex Mono", ui-monospace, monospace';
+    eCtx.fillText(`32 HARMONICS · SLOT ${state.activeSlot}`, padX, 12);
+  }
+
+  // Pointer drawing logic (smooth interpolation between rapid pointer moves)
+  let isDrawing = false;
+  let lastDrawIdx = -1;
+  let lastDrawVal = 0;
+
+  function applyCanvasPointer(e, isStart) {
+    const rect = editorCanvas.getBoundingClientRect();
+    const x = Math.max(0, Math.min(rect.width - 0.01, e.clientX - rect.left));
+    const y = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
+
+    if (state.page === 'page6') {
+      const padY = 14;
+      const usableH = rect.height - padY * 2;
+      const idx = Math.max(0, Math.min(TABLE_SIZE - 1, Math.floor((x / rect.width) * TABLE_SIZE)));
+      const normY = 1 - ((y - padY) / usableH) * 2; // +1 at top, -1 at bottom
+      const val = clampInt8(normY * 128);
+
+      const activeBuf = getActiveBuffer();
+      if (isStart || lastDrawIdx < 0) {
+        activeBuf[idx] = val;
+      } else {
+        const step = idx >= lastDrawIdx ? 1 : -1;
+        const dist = Math.abs(idx - lastDrawIdx);
+        for (let k = 0; k <= dist; k++) {
+          const curIdx = lastDrawIdx + k * step;
+          const t = dist === 0 ? 1 : k / dist;
+          activeBuf[curIdx] = clampInt8(lastDrawVal + (val - lastDrawVal) * t);
+        }
+      }
+      lastDrawIdx = idx;
+      lastDrawVal = val;
+
+      cursorReadout.textContent = `BYTE ${String(idx).padStart(3, '0')} · VAL ${val >= 0 ? '+' : ''}${val}`;
+      recomputeMorphedBuffer();
+      renderEditor();
+    } else {
+      // Page 4: 32-harmonic additive bar editor
+      const padX = 16;
+      const padTop = 18;
+      const padBottom = 26;
+      const usableW = rect.width - padX * 2;
+      const usableH = rect.height - padTop - padBottom;
+      const idx = Math.max(0, Math.min(HARMONIC_COUNT - 1, Math.floor(((x - padX) / usableW) * HARMONIC_COUNT)));
+      const amp = Math.max(0, Math.min(1, 1 - (y - padTop) / usableH));
+
+      const harm = getActiveHarmonics();
+      if (isStart || lastDrawIdx < 0) {
+        harm[idx] = amp;
+      } else {
+        const step = idx >= lastDrawIdx ? 1 : -1;
+        const dist = Math.abs(idx - lastDrawIdx);
+        for (let k = 0; k <= dist; k++) {
+          const curIdx = lastDrawIdx + k * step;
+          const t = dist === 0 ? 1 : k / dist;
+          harm[curIdx] = lastDrawVal + (amp - lastDrawVal) * t;
+        }
+      }
+      lastDrawIdx = idx;
+      lastDrawVal = amp;
+
+      synthesizeHarmonicsToBuffer(harm, getActiveBuffer());
+      cursorReadout.textContent = `HARMONIC H${String(idx + 1).padStart(2, '0')} · ${Math.round(amp * 100)}%`;
+      recomputeMorphedBuffer();
+      renderEditor();
+    }
+  }
+
+  // Listen on the surrounding panel and accept any press inside the frame's
+  // bounding box. Rounded corners are excluded from native hit-testing, which
+  // would otherwise make byte 0 / byte 127 at full scale impossible to start on.
+  editorFrame.parentElement.addEventListener('pointerdown', (e) => {
+    const fr = editorFrame.getBoundingClientRect();
+    if (e.clientX < fr.left || e.clientX > fr.right || e.clientY < fr.top || e.clientY > fr.bottom) return;
+    if (e.button !== 0) return;
+    e.preventDefault();
+    isDrawing = true;
+    lastDrawIdx = -1;
+    try { editorFrame.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
+    ensureAudioReady();
+    applyCanvasPointer(e, true);
+  });
+
+  editorFrame.addEventListener('pointermove', (e) => {
+    if (!isDrawing) return;
+    applyCanvasPointer(e, false);
+  });
+
+  function stopDrawing(e) {
+    if (!isDrawing) return;
+    isDrawing = false;
+    lastDrawIdx = -1;
+    if (state.page === 'page6') {
+      // Keep Page 4 harmonics synced to what was just drawn in Page 6
+      extractHarmonicsFromBuffer(getActiveBuffer(), getActiveHarmonics());
+    }
+    if (e && editorFrame.hasPointerCapture(e.pointerId)) {
+      editorFrame.releasePointerCapture(e.pointerId);
+    }
+  }
+
+  editorFrame.addEventListener('pointerup', stopDrawing);
+  editorFrame.addEventListener('pointercancel', stopDrawing);
+
+  editorFrame.addEventListener('dblclick', (e) => {
+    if (state.page !== 'page4') return;
+    const rect = editorCanvas.getBoundingClientRect();
+    const padX = 16;
+    const usableW = rect.width - padX * 2;
+    const idx = Math.max(0, Math.min(HARMONIC_COUNT - 1, Math.floor(((e.clientX - rect.left - padX) / usableW) * HARMONIC_COUNT)));
+    const harm = getActiveHarmonics();
+    harm[idx] = 0;
+    synthesizeHarmonicsToBuffer(harm, getActiveBuffer());
+    recomputeMorphedBuffer();
+    renderEditor();
+  });
+
+  /* =========================================================================
+     5. LIVE PORTHOLE OSCILLOSCOPE MONITOR
+     ========================================================================= */
+  const scopeCanvas = document.getElementById('scope-canvas');
+  const sCtx = scopeCanvas.getContext('2d');
+  const scopeData = new Float32Array(1024);
+
+  function drawScope() {
+    const w = scopeCanvas.width;
+    const h = scopeCanvas.height;
+    const midY = h / 2;
+
+    sCtx.clearRect(0, 0, w, h);
+
+    // Subtle concentric porthole reticles
+    sCtx.strokeStyle = 'rgba(169, 173, 177, 0.14)';
+    sCtx.lineWidth = 1;
+    sCtx.beginPath();
+    sCtx.arc(w / 2, h / 2, w * 0.34, 0, Math.PI * 2);
+    sCtx.stroke();
+
+    sCtx.beginPath();
+    sCtx.moveTo(14, midY);
+    sCtx.lineTo(w - 14, midY);
+    sCtx.stroke();
+
+    if (analyserNode && state.activeNotes.size > 0) {
+      analyserNode.getFloatTimeDomainData(scopeData);
+      // Rising-edge zero-crossing trigger for a stable oscilloscope trace
+      let trigger = 0;
+      for (let i = 1; i < 512; i++) {
+        if (scopeData[i - 1] <= 0 && scopeData[i] > 0) {
+          trigger = i;
+          break;
+        }
+      }
+      const span = 280;
+      sCtx.beginPath();
+      for (let i = 0; i < span; i++) {
+        const x = 14 + (i / (span - 1)) * (w - 28);
+        const y = midY - scopeData[trigger + i] * (h * 0.42);
+        if (i === 0) sCtx.moveTo(x, y);
+        else sCtx.lineTo(x, y);
+      }
+      sCtx.strokeStyle = '#E0771C';
+      sCtx.lineWidth = 2.4;
+      sCtx.stroke();
+    } else {
+      // Idle preview: show the live morphed 128-byte buffer inside the porthole
+      sCtx.beginPath();
+      for (let i = 0; i < TABLE_SIZE; i++) {
+        const x = 18 + (i / (TABLE_SIZE - 1)) * (w - 36);
+        const y = midY - (morphedBuffer[i] / 128) * (h * 0.28);
+        if (i === 0) sCtx.moveTo(x, y);
+        else sCtx.lineTo(x, y);
+      }
+      sCtx.strokeStyle = 'rgba(224, 119, 28, 0.65)';
+      sCtx.lineWidth = 2;
+      sCtx.stroke();
+    }
+
+    requestAnimationFrame(drawScope);
+  }
+  requestAnimationFrame(drawScope);
+
+  /* =========================================================================
+     6. PAGE SWITCHING, SLOTS, PRESETS, AND SLIDER SYNCING
+     ========================================================================= */
+  function setPage(page) {
+    state.page = page;
+    const isPage6 = page === 'page6';
+    tabPage6.setAttribute('aria-selected', String(isPage6));
+    tabPage4.setAttribute('aria-selected', String(!isPage6));
+    pageBadge.textContent = isPage6 ? 'PAGE 6' : 'PAGE 4';
+    stageHeading.textContent = isPage6 ? '128-BYTE WAVEFORM BUFFER' : '32-HARMONIC ADDITIVE SPECTRUM';
+    cursorReadout.textContent = isPage6 ? 'INT8 [-128..127] · ZERO-ORDER HOLD' : 'DRAG BARS · DBL-CLICK TO ZERO';
+    if (!isPage6) {
+      extractHarmonicsFromBuffer(getActiveBuffer(), getActiveHarmonics());
+    }
+    renderEditor();
+  }
+
+  tabPage6.addEventListener('click', () => setPage('page6'));
+  tabPage4.addEventListener('click', () => setPage('page4'));
+
+  function setActiveSlot(slot) {
+    state.activeSlot = slot;
+    slotABtn.classList.toggle('active', slot === 'A');
+    slotABtn.setAttribute('aria-pressed', String(slot === 'A'));
+    slotBBtn.classList.toggle('active', slot === 'B');
+    slotBBtn.setAttribute('aria-pressed', String(slot === 'B'));
+    // If morph is pinned fully to the opposite slot, snap morph to the chosen slot so edits are immediately heard
+    if (slot === 'A' && state.morph === 1) {
+      morphSlider.value = '0';
+      handleMorphInput();
+    } else if (slot === 'B' && state.morph === 0) {
+      morphSlider.value = '100';
+      handleMorphInput();
+    } else {
+      renderEditor();
+    }
+  }
+
+  slotABtn.addEventListener('click', () => setActiveSlot('A'));
+  slotBBtn.addEventListener('click', () => setActiveSlot('B'));
+
+  document.getElementById('smooth-btn').addEventListener('click', () => {
+    const buf = getActiveBuffer();
+    const copy = new Int8Array(buf);
+    for (let i = 0; i < TABLE_SIZE; i++) {
+      const prev = copy[(i - 1 + TABLE_SIZE) & 127];
+      const curr = copy[i];
+      const next = copy[(i + 1) & 127];
+      buf[i] = clampInt8((prev + curr * 2 + next) / 4);
+    }
+    extractHarmonicsFromBuffer(buf, getActiveHarmonics());
+    recomputeMorphedBuffer();
+    renderEditor();
+  });
+
+  document.getElementById('invert-btn').addEventListener('click', () => {
+    const buf = getActiveBuffer();
+    for (let i = 0; i < TABLE_SIZE; i++) {
+      buf[i] = clampInt8(-buf[i]);
+    }
+    extractHarmonicsFromBuffer(buf, getActiveHarmonics());
+    recomputeMorphedBuffer();
+    renderEditor();
+  });
+
+  document.getElementById('clear-btn').addEventListener('click', () => {
+    getActiveBuffer().fill(0);
+    getActiveHarmonics().fill(0);
+    recomputeMorphedBuffer();
+    renderEditor();
+  });
+
+  document.querySelectorAll('[data-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      fillPreset(getActiveBuffer(), getActiveHarmonics(), btn.dataset.preset);
+      recomputeMorphedBuffer();
+      renderEditor();
+    });
+  });
+
+  document.getElementById('copy-ab-btn').addEventListener('click', () => {
+    bufferB.set(bufferA);
+    harmonicsB.set(harmonicsA);
+    recomputeMorphedBuffer();
+    renderEditor();
+  });
+
+  document.getElementById('swap-ab-btn').addEventListener('click', () => {
+    const tmpBuf = new Int8Array(bufferA);
+    bufferA.set(bufferB);
+    bufferB.set(tmpBuf);
+    const tmpHarm = new Float32Array(harmonicsA);
+    harmonicsA.set(harmonicsB);
+    harmonicsB.set(tmpHarm);
+    recomputeMorphedBuffer();
+    renderEditor();
+  });
+
+  // Hold Tone audition button so user can listen while drawing
+  const auditionBtn = document.getElementById('audition-btn');
+  let auditionMidi = 48;
+  auditionBtn.addEventListener('click', async () => {
+    if (!state.auditionActive) {
+      auditionMidi = (state.baseOctave + 1) * 12; // Root C of current octave
+      state.auditionActive = true;
+      auditionBtn.setAttribute('aria-pressed', 'true');
+      auditionBtn.textContent = `Stop ${midiToName(auditionMidi)}`;
+      await noteOn(auditionMidi, 'audition', 0.85);
+    } else {
+      state.auditionActive = false;
+      auditionBtn.setAttribute('aria-pressed', 'false');
+      auditionBtn.textContent = 'Hold Tone';
+      noteOff(auditionMidi, 'audition');
+    }
+  });
+
+  // Sync slider CSS custom properties (Modern Web Guidance progressive fallback)
+  function syncSliderVars(slider) {
+    slider.style.setProperty('--attr-min', slider.min || '0');
+    slider.style.setProperty('--attr-max', slider.max || '100');
+    slider.style.setProperty('--control-value', slider.value);
+  }
+
+  const allSliders = document.querySelectorAll('input[type="range"]');
+  allSliders.forEach(syncSliderVars);
+
+  // Morph slider
+  const morphSlider = document.getElementById('morph-slider');
+  const morphOut = document.getElementById('morph-out');
+  function handleMorphInput() {
+    syncSliderVars(morphSlider);
+    const pct = Number(morphSlider.value);
+    state.morph = pct / 100;
+    morphOut.textContent = `${pct}%`;
+    morphSlider.setAttribute('aria-valuetext', `${pct} percent morph`);
+    recomputeMorphedBuffer();
+    renderEditor();
+  }
+  morphSlider.addEventListener('input', handleMorphInput);
+
+  // Master gain
+  const gainSlider = document.getElementById('gain-slider');
+  const gainOut = document.getElementById('gain-out');
+  gainSlider.addEventListener('input', () => {
+    syncSliderVars(gainSlider);
+    const pct = Number(gainSlider.value);
+    state.masterGain = pct / 100;
+    gainOut.textContent = `${pct}%`;
+    gainSlider.setAttribute('aria-valuetext', `${pct} percent`);
+    if (masterGainNode && audioCtx) {
+      masterGainNode.gain.setTargetAtTime(state.masterGain, audioCtx.currentTime, 0.015);
+    }
+  });
+
+  // Filter toggle + logarithmic cutoff (800 Hz .. 16000 Hz) + resonance Q
+  const filterToggle = document.getElementById('filter-toggle');
+  const cutoffSlider = document.getElementById('cutoff-slider');
+  const cutoffOut = document.getElementById('cutoff-out');
+  const qSlider = document.getElementById('q-slider');
+  const qOut = document.getElementById('q-out');
+
+  function sliderToCutoffHz(val) {
+    const t = Number(val) / 1000;
+    return 800 * Math.pow(16000 / 800, t);
+  }
+
+  function formatHz(hz) {
+    return hz >= 1000 ? `${(hz / 1000).toFixed(1)} kHz` : `${Math.round(hz)} Hz`;
+  }
+
+  function applyFilterParams() {
+    if (!audioCtx || !filterNode) return;
+    const now = audioCtx.currentTime;
+    filterNode.frequency.setTargetAtTime(state.filterCutoff, now, 0.015);
+    filterNode.Q.setTargetAtTime(state.filterQ, now, 0.015);
+    wetGain.gain.setTargetAtTime(state.filterEnabled ? 1 : 0, now, 0.01);
+    dryGain.gain.setTargetAtTime(state.filterEnabled ? 0 : 1, now, 0.01);
+  }
+
+  // Initialize cutoff readout from default slider value
+  state.filterCutoff = sliderToCutoffHz(cutoffSlider.value);
+  cutoffOut.textContent = formatHz(state.filterCutoff);
+
+  filterToggle.addEventListener('change', () => {
+    state.filterEnabled = filterToggle.checked;
+    applyFilterParams();
+  });
+
+  cutoffSlider.addEventListener('input', () => {
+    syncSliderVars(cutoffSlider);
+    state.filterCutoff = sliderToCutoffHz(cutoffSlider.value);
+    const txt = formatHz(state.filterCutoff);
+    cutoffOut.textContent = txt;
+    cutoffSlider.setAttribute('aria-valuetext', txt);
+    applyFilterParams();
+  });
+
+  qSlider.addEventListener('input', () => {
+    syncSliderVars(qSlider);
+    state.filterQ = Number(qSlider.value) / 10;
+    qOut.textContent = state.filterQ.toFixed(1);
+    qSlider.setAttribute('aria-valuetext', `Q ${state.filterQ.toFixed(1)}`);
+    applyFilterParams();
+  });
+
+  // ADSR sliders
+  const envA = document.getElementById('env-a');
+  const envD = document.getElementById('env-d');
+  const envS = document.getElementById('env-s');
+  const envR = document.getElementById('env-r');
+  const envAOut = document.getElementById('env-a-out');
+  const envDOut = document.getElementById('env-d-out');
+  const envSOut = document.getElementById('env-s-out');
+  const envROut = document.getElementById('env-r-out');
+
+  function formatMs(ms) {
+    return ms >= 1000 ? `${(ms / 1000).toFixed(2)} s` : `${ms} ms`;
+  }
+
+  function bindAdsrSlider(slider, outEl, key, isPct = false) {
+    slider.addEventListener('input', () => {
+      syncSliderVars(slider);
+      const val = Number(slider.value);
+      if (isPct) {
+        state.adsr[key] = val / 100;
+        outEl.textContent = `${val}%`;
+      } else {
+        state.adsr[key] = val / 1000;
+        outEl.textContent = formatMs(val);
+      }
+      postAdsrToWorklet();
+    });
+  }
+
+  bindAdsrSlider(envA, envAOut, 'attack');
+  bindAdsrSlider(envD, envDOut, 'decay');
+  bindAdsrSlider(envS, envSOut, 'sustain', true);
+  bindAdsrSlider(envR, envROut, 'release');
+
+  /* =========================================================================
+     7. ON-SCREEN 2-OCTAVE KEYBOARD + QWERTY COMPUTER KEYBOARD MAPPING
+     ========================================================================= */
+  const pianoWrap = document.getElementById('piano-wrap');
+  const whiteKeysEl = document.getElementById('white-keys');
+  const octaveLabel = document.getElementById('octave-label');
+
+  // 25 semitones: 2 full octaves + top C (15 white keys, 10 black keys)
+  const BLACK_OFFSETS = new Set([1, 3, 6, 8, 10]);
+  const QWERTY_BY_SEMITONE = [
+    'A', 'W', 'S', 'E', 'D', 'F', 'T', 'G', 'Y', 'H', 'U', 'J',
+    'K', 'O', 'L', 'P', ';'
+  ];
+  const KEYCODE_TO_SEMITONE = {
+    KeyA: 0, KeyW: 1, KeyS: 2, KeyE: 3, KeyD: 4, KeyF: 5, KeyT: 6,
+    KeyG: 7, KeyY: 8, KeyH: 9, KeyU: 10, KeyJ: 11,
+    KeyK: 12, KeyO: 13, KeyL: 14, KeyP: 15, Semicolon: 16
+  };
+
+  const keyButtonsByMidi = new Map();
+  let pointerActiveMidi = null;
+  let pointerDown = false;
+
+  function buildKeyboard() {
+    whiteKeysEl.innerHTML = '';
+    pianoWrap.querySelectorAll('.key.black').forEach((el) => el.remove());
+    keyButtonsByMidi.clear();
+
+    const baseMidi = (state.baseOctave + 1) * 12; // C3 = 48
+    octaveLabel.textContent = `C${state.baseOctave} – C${state.baseOctave + 2}`;
+
+    let whiteIndex = 0;
+    for (let semi = 0; semi <= 24; semi++) {
+      const midi = baseMidi + semi;
+      const isBlack = BLACK_OFFSETS.has(semi % 12);
+      const qwerty = QWERTY_BY_SEMITONE[semi] || '';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `key ${isBlack ? 'black' : 'white'}`;
+      btn.dataset.midi = String(midi);
+      btn.setAttribute('aria-label', `${midiToName(midi)}${qwerty ? `, key ${qwerty}` : ''}`);
+      btn.innerHTML = `<span class="qwerty-cap">${qwerty}</span><span class="note-name">${midiToName(midi)}</span>`;
+
+      if (state.activeNotes.has(midi)) {
+        btn.classList.add('pressed');
+      }
+
+      if (!isBlack) {
+        whiteKeysEl.appendChild(btn);
+        whiteIndex++;
+      } else {
+        // Position black key centered over boundary between previous white key and next white key
+        const pct = (whiteIndex / 15) * 100;
+        btn.style.left = `calc(${pct}% - ((100% - 8px) / 15 * 0.31))`;
+        pianoWrap.appendChild(btn);
+      }
+
+      keyButtonsByMidi.set(midi, btn);
+    }
+  }
+
+  function setKeyVisual(midi, pressed) {
+    const btn = keyButtonsByMidi.get(midi);
+    if (btn) btn.classList.toggle('pressed', pressed);
+  }
+
+  function getKeyMidiFromPoint(x, y) {
+    const el = document.elementFromPoint(x, y);
+    const btn = el && el.closest('.key');
+    return btn ? Number(btn.dataset.midi) : null;
+  }
+
+  pianoWrap.addEventListener('pointerdown', (e) => {
+    const btn = e.target.closest('.key');
+    if (!btn) return;
+    e.preventDefault();
+    pointerDown = true;
+    try { pianoWrap.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
+    const midi = Number(btn.dataset.midi);
+    pointerActiveMidi = midi;
+    noteOn(midi, 'pointer', 0.88);
+  });
+
+  pianoWrap.addEventListener('pointermove', (e) => {
+    if (!pointerDown) return;
+    const midi = getKeyMidiFromPoint(e.clientX, e.clientY);
+    if (midi !== pointerActiveMidi) {
+      if (pointerActiveMidi !== null) {
+        noteOff(pointerActiveMidi, 'pointer');
+      }
+      pointerActiveMidi = midi;
+      if (midi !== null) {
+        noteOn(midi, 'pointer', 0.88);
+      }
+    }
+  });
+
+  function endPointerKey(e) {
+    if (!pointerDown) return;
+    pointerDown = false;
+    if (pointerActiveMidi !== null) {
+      noteOff(pointerActiveMidi, 'pointer');
+      pointerActiveMidi = null;
+    }
+    if (e && pianoWrap.hasPointerCapture(e.pointerId)) {
+      pianoWrap.releasePointerCapture(e.pointerId);
+    }
+  }
+
+  pianoWrap.addEventListener('pointerup', endPointerKey);
+  pianoWrap.addEventListener('pointercancel', endPointerKey);
+
+  // Accessible Enter/Space activation on focused keyboard buttons
+  pianoWrap.addEventListener('keydown', (e) => {
+    const btn = e.target.closest('.key');
+    if (!btn || e.repeat) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      noteOn(Number(btn.dataset.midi), 'kbd-focus', 0.88);
+    }
+  });
+  pianoWrap.addEventListener('keyup', (e) => {
+    const btn = e.target.closest('.key');
+    if (!btn) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      noteOff(Number(btn.dataset.midi), 'kbd-focus');
+    }
+  });
+
+  // Octave controls
+  const activeQwertyNotes = new Map(); // code -> midi
+
+  function changeOctave(delta) {
+    const next = Math.max(1, Math.min(5, state.baseOctave + delta));
+    if (next === state.baseOctave) return;
+    // Release held QWERTY notes before shifting octave so none stick
+    for (const [code, midi] of activeQwertyNotes.entries()) {
+      noteOff(midi, `qwerty:${code}`);
+    }
+    activeQwertyNotes.clear();
+    state.baseOctave = next;
+    buildKeyboard();
+  }
+
+  document.getElementById('oct-down').addEventListener('click', () => changeOctave(-1));
+  document.getElementById('oct-up').addEventListener('click', () => changeOctave(1));
+  document.getElementById('panic-btn').addEventListener('click', allNotesOff);
+
+  window.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+    const tag = document.activeElement && document.activeElement.tagName;
+    if (tag === 'INPUT' && document.activeElement.type !== 'range' && document.activeElement.type !== 'checkbox') return;
+    if (tag === 'SELECT' || tag === 'TEXTAREA') return;
+
+    if (e.code === 'KeyZ') {
+      changeOctave(-1);
+      return;
+    }
+    if (e.code === 'KeyX') {
+      changeOctave(1);
+      return;
+    }
+
+    const semi = KEYCODE_TO_SEMITONE[e.code];
+    if (semi !== undefined) {
+      const midi = (state.baseOctave + 1) * 12 + semi;
+      activeQwertyNotes.set(e.code, midi);
+      noteOn(midi, `qwerty:${e.code}`, 0.85);
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    const midi = activeQwertyNotes.get(e.code);
+    if (midi !== undefined) {
+      activeQwertyNotes.delete(e.code);
+      noteOff(midi, `qwerty:${e.code}`);
+    }
+  });
+
+  window.addEventListener('blur', () => {
+    for (const [code, midi] of activeQwertyNotes.entries()) {
+      noteOff(midi, `qwerty:${code}`);
+    }
+    activeQwertyNotes.clear();
+  });
+
+  buildKeyboard();
+
+  /* =========================================================================
+     8. WEB MIDI API SUPPORT
+     ========================================================================= */
+  const midiChip = document.getElementById('midi-chip');
+  const midiStatusText = document.getElementById('midi-status-text');
+  const midiSelect = document.getElementById('midi-device-select');
+  let midiAccess = null;
+  let pulseTimeout = null;
+
+  function pulseMidiIndicator() {
+    midiChip.classList.add('pulse');
+    clearTimeout(pulseTimeout);
+    pulseTimeout = setTimeout(() => midiChip.classList.remove('pulse'), 140);
+  }
+
+  function handleMidiMessage(event) {
+    if (state.selectedMidiId !== 'all' && event.target.id !== state.selectedMidiId) {
+      return;
+    }
+    const [status, data1, data2 = 0] = event.data;
+    const cmd = status & 0xF0;
+
+    if (cmd === 0x90 && data2 > 0) {
+      pulseMidiIndicator();
+      noteOn(data1, 'midi', Math.max(0.1, data2 / 127));
+    } else if (cmd === 0x80 || (cmd === 0x90 && data2 === 0)) {
+      pulseMidiIndicator();
+      noteOff(data1, 'midi');
+    } else if (cmd === 0xB0 && (data1 === 120 || data1 === 123)) {
+      allNotesOff();
+    }
+  }
+
+  function refreshMidiDevices() {
+    if (!midiAccess) return;
+    const inputs = Array.from(midiAccess.inputs.values());
+
+    // Bind message listener to all inputs
+    inputs.forEach((input) => {
+      input.onmidimessage = handleMidiMessage;
+    });
+
+    const prev = state.selectedMidiId;
+    midiSelect.innerHTML = '<option value="all">MIDI INPUT: ALL DEVICES</option>';
+    inputs.forEach((input) => {
+      const opt = document.createElement('option');
+      opt.value = input.id;
+      opt.textContent = `MIDI: ${input.name || 'Unnamed Controller'}`;
+      midiSelect.appendChild(opt);
+    });
+
+    if (inputs.some((i) => i.id === prev)) {
+      midiSelect.value = prev;
+    } else {
+      state.selectedMidiId = 'all';
+      midiSelect.value = 'all';
+    }
+
+    if (inputs.length > 0) {
+      midiChip.classList.add('connected');
+      const label = inputs.length === 1 ? (inputs[0].name || '1 DEVICE') : `${inputs.length} DEVICES`;
+      midiStatusText.textContent = `MIDI: ${label.slice(0, 18).toUpperCase()}`;
+    } else {
+      midiChip.classList.remove('connected');
+      midiStatusText.textContent = 'MIDI: READY (0 DEV)';
+    }
+  }
+
+  midiSelect.addEventListener('change', () => {
+    state.selectedMidiId = midiSelect.value;
+  });
+
+  async function initMidi() {
+    if (!navigator.requestMIDIAccess) {
+      midiStatusText.textContent = 'MIDI: UNSUPPORTED';
+      midiSelect.disabled = true;
+      return;
+    }
+    try {
+      midiAccess = await navigator.requestMIDIAccess();
+      refreshMidiDevices();
+      midiAccess.onstatechange = refreshMidiDevices;
+    } catch {
+      midiStatusText.textContent = 'MIDI: UNAVAILABLE';
+      midiSelect.disabled = true;
+    }
+  }
+
+  initMidi();
+
+  /* =========================================================================
+     9. READ-ONLY INSPECTION HOOK (used by tests/fairwave.test.mjs)
+     ========================================================================= */
+  window.fairwave = Object.freeze({
+    TABLE_SIZE,
+    HARMONIC_COUNT,
+    WORKLET_SOURCE,
+    bufferA,
+    bufferB,
+    morphedBuffer,
+    harmonicsA,
+    harmonicsB,
+    state,
+    midiToFreq,
+    ensureAudioReady,
+    get audioCtx() { return audioCtx; },
+    get workletNode() { return workletNode; },
+    get filterNode() { return filterNode; },
+    get analyserNode() { return analyserNode; }
+  });
+
+  /* =========================================================================
+     10. RESPONSIVE CANVAS RESIZE OBSERVER
+     ========================================================================= */
+  const resizeObserver = new ResizeObserver(resizeEditorCanvas);
+  resizeObserver.observe(editorCanvas.parentElement);
+  resizeEditorCanvas();
+})();
+</script>
+</body>
+</html>
